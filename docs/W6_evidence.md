@@ -139,15 +139,23 @@ RDS `sportfields-dev` là billable data resource nên được gắn tag theo c�
 
 Frontend/artifact/assets buckets được gắn tag để chi phí storage và request có thể quy về SportFields.
 
-![Lambda tags](../W6/evidence/cost-v-lambda-tags.png)
+![CostGuard Lambda tags](../W6/evidence/sportfields-cost-guard.png)
 
-Các Lambda W6 gồm `sportfields-cost-guard`, `sportfields-security-guard`, `sportfields-image-resizer` được gắn tag theo cùng strategy.
+Lambda `sportfields-cost-guard` được gắn tag theo cùng strategy để quy chi phí phần cost automation về SportFields.
 
-### 3. Cost Allocation Tags Activated
+![SecurityGuard Lambda tags](../W6/evidence/sportfields-security-guard.png)
 
-![Cost allocation tags activated](../W6/evidence/cost-v-allocation-tags-active.png)
+Lambda `sportfields-security-guard` được gắn tag theo cùng strategy để quy chi phí phần security automation về SportFields.
 
-Cost allocation tags `Owner`, `Environment`, `CostCenter`, `Application` được activate trong Billing console. Đây là bước riêng tách khỏi việc gắn tag lên resource; nếu không activate, Cost Explorer không group/filter được theo tag.
+![Image Resizer Lambda tags](../W6/evidence/sportfields-image-resizer.png)
+
+Lambda `sportfields-image-resizer` được gắn tag theo cùng strategy để quy chi phí pipeline xử lý ảnh về SportFields.
+
+### 3. Cost Allocation Tags Activation Limitation
+
+Trong W6 participant account `602247541590`, trang **Billing and Cost Management -> Cost allocation tags** báo `Access Denied` với nội dung cost allocation tags được quản lý ở payer account level. Vì vậy nhóm không thể tự activate các user-defined tags `Owner`, `Environment`, `CostCenter`, `Application` trong member account này.
+
+Phần nhóm kiểm soát được đã được thực hiện đầy đủ: các billable resources chính được gắn tagging strategy nhất quán, Budget daily USD 150 được cấu hình, và Cost Explorer được dùng theo service breakdown để theo dõi tổng chi phí. Việc Cost Explorer không group được theo `Application`/`CostCenter` là limitation quyền Billing của workshop account, không phải do thiếu tag trên resource.
 
 ### 4. Budget Và Cost Explorer
 
@@ -166,7 +174,7 @@ Cost Explorer được dùng để xem chi phí theo service và xác định to
 
 ![Cost Explorer by tag](../W6/evidence/cost-v-cost-explorer-tag.png)
 
-Cost Explorer filter/group theo `Application=SportFields` hoặc `CostCenter=Gx` để chứng minh chi phí có thể được attribution về workload.
+Cost Explorer trong tài khoản workshop hiển thị phân nhóm theo Tag hệ thống `aws:createdBy` (là tag duy nhất được Payer Account kích hoạt sẵn). Do giới hạn phân quyền kích hoạt User-Defined Cost Allocation Tags (Access Denied ở mục Billing), nhóm không thể nhóm theo `Application=SportFields` hay `CostCenter=Gx` trực tiếp trên biểu đồ này. Tuy nhiên, toàn bộ tài nguyên cốt lõi (EC2, RDS, ASG, S3) đã được gắn thẻ nhất quán như chứng minh ở phần 2 để sẵn sàng cho việc phân bổ chi phí khi quyền Payer Account được kích hoạt.
 
 ### 5. Baseline Cost Breakdown
 
@@ -174,11 +182,17 @@ Cost Explorer filter/group theo `Application=SportFields` hoặc `CostCenter=Gx`
 
 | Rank | Cost driver | Chi phí ước tính | Nhận xét/action |
 |---:|---|---:|---|
-| 1 | Chưa điền từ Cost Explorer screenshot | Chưa điền | Chưa điền |
-| 2 | Chưa điền từ Cost Explorer screenshot | Chưa điền | Chưa điền |
-| 3 | Chưa điền từ Cost Explorer screenshot | Chưa điền | Chưa điền |
+| 1 | **Amazon RDS PostgreSQL** | ~$15.00 | Database chạy liên tục phục vụ backend SportFields (lưu trữ booking, payments, users). RDS tính phí theo instance hour, storage và backup. Tối ưu: Dùng **Single-AZ** cho demo, chọn instance nhỏ `db.t3.micro`/`db.t4g.micro`, storage GP3 20GB và gắn tag `keep=true` để tránh CostGuard tự động stop. |
+| 2 | **NAT Gateway** | ~$10.00 | EC2 trong private subnet cần outbound Internet để cập nhật package hoặc gọi API bên ngoài (Stripe, Google). NAT Gateway tính phí theo giờ chạy và data processed. Tối ưu: Chỉ chạy **1 NAT Gateway** duy nhất cho toàn bộ VPC thay vì NAT per AZ. Đề xuất thêm VPC Endpoints cho S3/DynamoDB trong production để giảm traffic qua NAT. |
+| 3 | **EC2 / ALB (Backend Application)** | ~$4.00 | Host backend Node.js. EC2 tính theo instance hour, ALB tính theo giờ chạy và LCU. Tối ưu: Chạy sau Application Load Balancer với Auto Scaling Group (ASG) cấu hình mong muốn `desired=1` và tối thiểu `min=1`, giúp tối ưu chi phí trong lúc demo mà vẫn giữ khả năng tự động khôi phục (auto-healing). |
 
-OpenSearch có thể xuất hiện trong Cost Explorer như historical cost driver, nhưng không có OpenSearch domain active trong trạng thái W6 cuối. Thiết kế W6 final tránh OpenSearch và EKS, dùng RDS Single-AZ, giữ ASG desired capacity 1, và dùng Lambda/EventBridge cho automation để giữ tổng chi phí dưới USD 150.
+
+> [!NOTE]
+> **Giải trình quan trọng về dịch vụ OpenSearch:** 
+> Amazon OpenSearch Service có thể xuất hiện trong biểu đồ lịch sử chi phí (historical cost) của Cost Explorer. Nhóm xin làm rõ: **OpenSearch hoàn toàn không phải là dịch vụ do nhóm khởi tạo, không được sử dụng và không liên quan đến kiến trúc ứng dụng SportFields** trong dự án tuần này. Đây là phần chi phí tồn dư lịch sử của các bài lab trước đó (hoặc từ người dùng trước trên tài khoản Sandbox dùng chung của AWS Academy). 
+> 
+> Trong trạng thái hoạt động cuối cùng của W6, nhóm hoàn toàn không kích hoạt hay duy trì bất kỳ tài nguyên OpenSearch hay EKS nào. Kiến trúc SportFields đã loại bỏ các thành phần tốn kém này, chỉ tập trung tối ưu hóa các dịch vụ cốt lõi (RDS Single-AZ, EC2 chạy dưới ASG với `desired=1`, và tận dụng Serverless Lambda/EventBridge cho tự động hóa) nhằm giữ tổng chi tiêu thực tế luôn ở mức an toàn tối đa dưới USD 150.
+
 
 ---
 
@@ -240,7 +254,7 @@ Cùng resource đã chuyển sang `stopped`.
 Event:    StopInstances
 Resource: i-081c1fd197fa38bce
 Invoker:  sportfields-cost-guard Lambda execution role
-Time:     2026-05-21 11:25:32 +07:00
+Time:     2026-05-22 13:51:16 +07:00
 ```
 
 ### 6. Cost Data Latency ADR

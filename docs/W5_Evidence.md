@@ -5,6 +5,7 @@
 | | |
 |---|---|
 | **Group ID** | Nhóm 14 |
+| **Thành viên** | TODO: điền danh sách thành viên nhóm |
 | **Link repo** | https://github.com/anons2003/sportfields |
 | **Evidence Pack tuần trước** | https://github.com/Baronger23/Xbrain_evidence_package/blob/main/W4/W4_EVIDENCE_PACK.md|
 **AWS Account:** `529715002875`  
@@ -575,6 +576,45 @@ curl -i https://api-gw.topjob.id.vn/health
 ```
 
 Header `apigw-requestid` xác nhận request đi qua API Gateway, không gọi thẳng ALB.
+
+---
+
+## Application Carry-Forward Verification
+
+Mục này chứng minh ứng dụng SportFields vẫn chạy xuyên suốt sau khi thêm các lớp W5: Network Firewall, EFS/AWS Backup, API Gateway và Lambda scaling guardrail.
+
+### 1. Pipeline thực thi
+
+Pipeline carry-forward được chứng minh bằng luồng resize avatar đang chạy qua API Gateway trước Lambda:
+
+```
+Backend SportFields
+-> API Gateway REST API /resize-image
+-> Lambda sportfields-dev-resize-image
+-> S3 user-assets/resized/profiles/...
+```
+
+![Backend gọi API Gateway cho resize pipeline](../W5/evidence/mh4/07-backend-calls-api-gateway.png)
+
+![Lambda CloudWatch success log](../W5/evidence/mh4/08-lambda-cloudwatch-success.png)
+
+![S3 resized output object](../W5/evidence/mh4/09-s3-resized-output-object.png)
+
+### 2. AI retrieval / AI integration
+
+Kiến trúc hiện tại của SportFields không deploy Amazon Bedrock Knowledge Base trong W5. App giữ nguyên AI integration hiện có bằng Gemini API cho moderation/AI service, nên không có screenshot Bedrock retrieval hợp lệ để đưa vào pack.
+
+Nếu instructor bắt buộc đúng Bedrock Retrieval theo wording chung của W5, nhóm cần bổ sung thêm một evidence riêng từ Bedrock Knowledge Base hoặc ghi rõ ngoại lệ này trong phần trình bày.
+
+### 3. Database query
+
+Database carry-forward được chứng minh qua admin system report. Backend query dữ liệu live từ database gồm users, fields, bookings, payments, reviews và revenue, sau đó ghi report JSON vào EFS để chứng minh app vừa truy vấn DB thật vừa ghi được shared storage.
+
+![Admin dashboard EFS report generated from live database](../W5/evidence/mh3/06-admin-dashboard-efs-report.png)
+
+Ảnh restore test bên dưới chứng minh dữ liệu report đó vẫn đọc được sau khi restore từ AWS Backup:
+
+![Restored EFS report readable](../W5/evidence/mh3/14-restored-report-readable.png)
 
 
 ## Negative Security Tests
